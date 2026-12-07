@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tether-crypto",
+    "crates/tether-protocol",
+    "crates/tether-engine",
+    "crates/tether-daemon",
+    "server/tether-server",
+    "src-tauri",
+]

@@ -1,0 +1,23 @@
+[package]
+name = "tether-crypto"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+blake3 = { version = "1.5", features = ["pure"] }
+chacha20poly1305 = "0.10"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+hex = "0.4"
+hkdf = "0.12"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+thiserror = "2"
+x25519-dalek = { version = "2.0", features = ["static_secrets", "getrandom"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+] }

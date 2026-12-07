@@ -1,0 +1,2332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1.0" />
+  <title>Tether. — 极简开源异地组网与端到端加密远控</title>
+  <style>
+    @font-face {
+      font-family: 'TetherSans';
+      src: url('assets/fonts/msyh.ttc') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'TetherSans';
+      src: url('assets/fonts/msyhbd.ttc') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'TetherMono';
+      src: url('assets/fonts/consola.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+    }
+
+    :root {
+      --bg-canvas: #111214;
+      --bg-rail: #101113;
+      --bg-group: #151619;
+      --bg-card: #1b1c20;
+      --bg-card-hover: #22242a;
+      --bg-pill: #23252a;
+      --bg-frosted: rgba(20, 21, 25, 0.92);
+      --border-hairline: rgba(255, 255, 255, 0.06);
+      --border-card: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #eceef2;
+      --text-secondary: #989ca6;
+      --text-tertiary: #6d717b;
+      --accent-direct: #8fb67a;
+      --accent-relay: #d69a5e;
+      --accent-danger: #d67676;
+      --font-sans: 'TetherSans', sans-serif;
+      --font-mono: 'TetherMono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #0d0e10;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #0d0e10;
+    }
+
+    /* Master scenes */
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Subtle obsidian ambient background for UI scenes */
+    .ui-backdrop {
+      background:
+        radial-gradient(1200px 640px at 50% -10%, rgba(143, 182, 122, 0.065), transparent 60%),
+        radial-gradient(900px 540px at 85% 110%, rgba(255, 255, 255, 0.03), transparent 65%),
+        #0d0e10;
+    }
+
+    /* ================= SHARED EDITORIAL HEADER ================= */
+    .top-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 102px;
+      padding: 24px 64px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+    }
+
+    .top-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(143, 182, 122, 0.12);
+      border: 1px solid rgba(143, 182, 122, 0.34);
+      color: #a8cf93;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .step-title {
+      font-size: 32px;
+      font-weight: 700;
+      color: #f3f5f8;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .top-metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: #17181c;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #cfd3dc;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.direct { background: var(--accent-direct); box-shadow: 0 0 8px rgba(143, 182, 122, 0.65); }
+    .dot.relay { background: var(--accent-relay); box-shadow: 0 0 8px rgba(214, 154, 94, 0.55); }
+    .dot.offline { background: #4b4e57; }
+
+    /* ================= SHARED APP WINDOW FRAME ================= */
+    .app-frame {
+      position: absolute;
+      left: 64px;
+      top: 112px;
+      width: 1792px;
+      height: 916px;
+      border-radius: 16px;
+      background: var(--bg-canvas);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* ================= SCENE 1: HOOK (FLOW OPENER) ================= */
+    #scene-1 {
+      background: #0b0c0e;
+    }
+
+    #flow-video {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+      transform-origin: center center;
+    }
+
+    .s1-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 50% 48%, rgba(13, 14, 16, 0.45) 0%, rgba(13, 14, 16, 0.86) 76%, rgba(11, 12, 14, 0.96) 100%);
+    }
+
+    .s1-content {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 120px;
+      text-align: center;
+    }
+
+    .pain-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+
+    .pain-chip {
+      position: relative;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(21, 22, 25, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #c5c9d3;
+      font-size: 21px;
+      font-weight: 700;
+      overflow: hidden;
+    }
+
+    .pain-strike {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 50%;
+      height: 3px;
+      background: #d67676;
+      border-radius: 2px;
+      transform-origin: left center;
+    }
+
+    .s1-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: rgba(20, 21, 25, 0.88);
+      border: 1px solid rgba(143, 182, 122, 0.38);
+      color: #a8cf93;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      margin-bottom: 24px;
+    }
+
+    .s1-title {
+      font-size: 74px;
+      font-weight: 700;
+      color: #f6f8fb;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      margin-bottom: 22px;
+      text-shadow: 0 12px 40px rgba(0, 0, 0, 0.72);
+    }
+
+    .s1-sub {
+      font-size: 28px;
+      font-weight: 400;
+      color: #cfd3dc;
+      letter-spacing: 0.01em;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.72);
+    }
+
+    /* ================= LEFT MICRO RAIL ================= */
+    .left-rail {
+      width: 54px;
+      flex-shrink: 0;
+      background: var(--bg-rail);
+      border-right: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0;
+      position: relative;
+      z-index: 5;
+    }
+
+    .win-dots {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 20px;
+    }
+    .win-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #2c2f36;
+    }
+
+    .rail-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-tertiary);
+      margin-bottom: 8px;
+    }
+    .rail-icon-btn.active {
+      background: #23252b;
+      color: var(--text-primary);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    }
+
+    .rail-minimap {
+      margin-top: 28px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding: 0 14px;
+    }
+    .mm-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .mm-bar {
+      height: 2.5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .mm-bar.head { width: 22px; background: rgba(255, 255, 255, 0.42); }
+    .mm-bar.item { width: 15px; }
+    .mm-bar.active { background: var(--accent-direct); width: 22px; }
+
+    .minimap-popover {
+      position: absolute;
+      left: 76px;
+      top: 836px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: #1d1f24;
+      border: 1px solid rgba(143, 182, 122, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
+      z-index: 30;
+    }
+
+    /* ================= RIGHT EDGE STRIP ================= */
+    .edge-rail {
+      width: 40px;
+      flex-shrink: 0;
+      background: var(--bg-rail);
+      border-left: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .edge-btn {
+      width: 30px;
+      padding: 12px 0;
+      border-radius: 8px;
+      background: #17181c;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      writing-mode: vertical-rl;
+      letter-spacing: 0.08em;
+    }
+    .edge-btn.active {
+      background: #23252b;
+      color: var(--text-primary);
+      border-color: rgba(143, 182, 122, 0.4);
+    }
+
+    /* ================= MAIN MATRIX CANVAS ================= */
+    .matrix-scroll {
+      flex: 1;
+      padding: 22px 28px 92px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .group-lane {
+      background: var(--bg-group);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      padding: 15px 18px 17px;
+    }
+    .group-lane.focused {
+      border-color: rgba(255, 255, 255, 0.13);
+    }
+
+    .group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .group-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .group-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .group-sub {
+      font-size: 13px;
+      color: var(--text-tertiary);
+    }
+    .group-count {
+      font-size: 13px;
+      color: var(--text-secondary);
+      padding: 2px 9px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .dev-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 11px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 150px;
+      position: relative;
+    }
+    .dev-card.offline {
+      opacity: 0.62;
+    }
+    .dev-card.highlighted {
+      border-color: rgba(143, 182, 122, 0.62);
+      background: #202326;
+      box-shadow: 0 0 0 1px rgba(143, 182, 122, 0.25), 0 14px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .card-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .card-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .live-badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #9ac584;
+      background: rgba(143, 182, 122, 0.14);
+      border: 1px solid rgba(143, 182, 122, 0.35);
+      flex-shrink: 0;
+    }
+    .ip-pill {
+      font-size: 12.5px;
+      color: #adb2bd;
+      background: #141518;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .ip-pill.copied {
+      color: #a8cf93;
+      border-color: rgba(143, 182, 122, 0.55);
+      background: rgba(143, 182, 122, 0.14);
+    }
+
+    .card-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 10px;
+    }
+
+    .tags-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: nowrap;
+    }
+    .tag {
+      font-size: 11.5px;
+      color: #8f94a0;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.055);
+    }
+
+    .link-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: #c2c6d0;
+    }
+    .link-badge.direct { color: #b7d7a6; }
+    .link-badge.relay { color: #e2b583; }
+
+    .act-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .act-btn {
+      font-size: 12px;
+      color: #d6dae2;
+      background: #24262c;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 4px 10px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .act-btn.primary {
+      background: #2b2e36;
+      color: #f3f5f8;
+    }
+
+    .add-slot {
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.015);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 14px;
+      min-height: 150px;
+    }
+
+    /* Bottom Floating Command Dock */
+    .dock-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      z-index: 25;
+    }
+
+    .command-dock {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 18px;
+      border-radius: 16px;
+      background: rgba(22, 23, 27, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62);
+    }
+
+    .dock-wordmark {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #f2f4f8;
+      padding-right: 4px;
+    }
+
+    .dock-search {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 286px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: #141518;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+      color: #8f94a0;
+    }
+
+    .kbd {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #23252a;
+      color: #a9aeb8;
+    }
+
+    .dock-div {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .dock-metrics {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #b7bcc6;
+      white-space: nowrap;
+    }
+
+    .dock-filters {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .f-pill {
+      font-size: 12.5px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      color: #9a9fa9;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .f-pill.active {
+      background: #262930;
+      color: #f2f4f8;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Vector cursor */
+    .cursor {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      z-index: 60;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+    }
+
+    /* ================= SCENE 3: SECURITY & DUAL MODE ================= */
+    .s3-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 28px;
+      padding: 34px 36px;
+      background: var(--bg-canvas);
+      position: relative;
+    }
+
+    .s3-col {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      justify-content: center;
+    }
+
+    .e2ee-popover-card {
+      background: #17181c;
+      border: 1px solid rgba(143, 182, 122, 0.34);
+      border-radius: 16px;
+      padding: 26px 28px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+    }
+
+    .pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+    }
+
+    .pop-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #f3f5f8;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .kv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 16px;
+    }
+    .kv-k { color: var(--text-secondary); white-space: nowrap; }
+    .kv-v { color: #eceef2; text-align: right; }
+    .kv-v.safe {
+      color: #9ac584;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 7px;
+      background: rgba(143, 182, 122, 0.13);
+      border: 1px solid rgba(143, 182, 122, 0.35);
+    }
+
+    .upgrade-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 14px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .upgrade-btn {
+      padding: 10px 18px;
+      border-radius: 9px;
+      background: rgba(214, 154, 94, 0.15);
+      border: 1px solid rgba(214, 154, 94, 0.42);
+      color: #ecc191;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .upgrade-btn.done {
+      background: rgba(143, 182, 122, 0.16);
+      border-color: rgba(143, 182, 122, 0.46);
+      color: #a8cf93;
+    }
+
+    /* Right Drawer Panel (Scene 3) */
+    .drawer-panel {
+      background: #15161a;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 26px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.46);
+    }
+
+    .drawer-sec-label {
+      font-size: 13px;
+      color: var(--text-tertiary);
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+    }
+
+    .mode-card {
+      background: #1b1c20;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+    }
+    .mode-card.selected {
+      background: #1e221e;
+      border-color: rgba(143, 182, 122, 0.56);
+    }
+
+    .mode-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      font-size: 17px;
+      font-weight: 700;
+      color: #f2f4f8;
+    }
+
+    .mode-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .switch-row {
+      background: #1b1c20;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 11px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .switch-pill {
+      width: 46px;
+      height: 26px;
+      border-radius: 999px;
+      background: #2b2e35;
+      padding: 3px;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .switch-pill.on {
+      background: #6f945d;
+    }
+    .switch-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f2f4f8;
+      transform: translateX(0);
+    }
+    .switch-pill.on .switch-thumb {
+      transform: translateX(20px);
+    }
+
+    .toast-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      padding: 12px 24px;
+      border-radius: 12px;
+      background: rgba(24, 27, 25, 0.96);
+      border: 1px solid rgba(143, 182, 122, 0.48);
+      color: #d8ecd0;
+      font-size: 16px;
+      font-weight: 700;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      white-space: nowrap;
+      z-index: 40;
+    }
+
+    /* ================= SCENE 4: REMOTE DESKTOP & TERMINAL ================= */
+    .s4-stage {
+      flex: 1;
+      position: relative;
+      background: #111214;
+      overflow: hidden;
+    }
+
+    .s4-view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .session-hud {
+      margin-top: 22px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 18px;
+      border-radius: 14px;
+      background: rgba(22, 23, 27, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
+      z-index: 15;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: #212329;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #d6dae2;
+      font-size: 13.5px;
+      white-space: nowrap;
+    }
+    .hud-btn.active {
+      background: rgba(143, 182, 122, 0.16);
+      border-color: rgba(143, 182, 122, 0.45);
+      color: #b4d8a1;
+    }
+    .hud-btn.danger {
+      background: rgba(214, 118, 118, 0.14);
+      border-color: rgba(214, 118, 118, 0.35);
+      color: #e9a1a1;
+    }
+
+    .remote-viewport {
+      margin-top: 22px;
+      width: 1660px;
+      height: 786px;
+      border-radius: 14px;
+      background:
+        radial-gradient(900px 520px at 20% 20%, rgba(143, 182, 122, 0.09), transparent 55%),
+        linear-gradient(145deg, #16181c 0%, #111215 100%);
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mock-win {
+      background: #131418;
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .mock-win-bar {
+      height: 40px;
+      background: #1a1b20;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      color: #adb2bd;
+    }
+
+    .code-body {
+      padding: 20px 22px;
+      font-size: 15px;
+      line-height: 1.72;
+      color: #cfd3dc;
+    }
+    .c-muted { color: #6c707a; }
+    .c-sage { color: #9ac584; }
+    .c-amber { color: #e2b583; }
+
+    .stream-logs {
+      position: absolute;
+      left: 28px;
+      bottom: 24px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      background: rgba(15, 16, 19, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 13px;
+      line-height: 1.65;
+      color: #9fa4af;
+    }
+
+    /* Terminal View */
+    .terminal-box {
+      margin-top: 32px;
+      width: 1340px;
+      height: 746px;
+      background: #151619;
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      border-radius: 16px;
+      padding: 36px 46px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .term-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+    }
+
+    .term-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 18px;
+      line-height: 1.6;
+    }
+
+    .term-typed-wrap {
+      display: inline-block;
+      overflow: hidden;
+      white-space: nowrap;
+      vertical-align: bottom;
+    }
+
+    /* ================= SCENE 5: FILE DROP & ASSIST CODE ================= */
+    .s5-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 28px;
+      padding: 32px 36px;
+      background: var(--bg-canvas);
+      position: relative;
+    }
+
+    .assist-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #1b201b;
+      border: 1px solid rgba(143, 182, 122, 0.45);
+      color: #e6f2e0;
+      font-size: 16px;
+    }
+
+    .assist-cta {
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: #8fb67a;
+      color: #111214;
+      font-size: 14.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .tx-card {
+      background: #1b1c20;
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .progress-track {
+      height: 8px;
+      border-radius: 99px;
+      background: #282b32;
+      overflow: hidden;
+      margin: 12px 0 10px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 28%;
+      border-radius: 99px;
+      background: #8fb67a;
+    }
+
+    /* ================= SCENE 6: FINALE ================= */
+    #scene-6 {
+      background:
+        radial-gradient(1000px 680px at 72% 45%, rgba(143, 182, 122, 0.11), transparent 62%),
+        radial-gradient(800px 600px at 24% 60%, rgba(255, 255, 255, 0.035), transparent 65%),
+        #0d0e10;
+    }
+
+    .s6-layout {
+      position: absolute;
+      inset: 0;
+      padding: 64px 76px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 56px;
+      align-items: center;
+    }
+
+    .device-showcase {
+      position: relative;
+      height: 820px;
+    }
+
+    .win-showcase {
+      position: absolute;
+      left: 0;
+      top: 44px;
+      width: 810px;
+      border-radius: 16px;
+      background: #141518;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+    }
+
+    .win-showcase-bar {
+      height: 36px;
+      background: #101113;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #a6abb6;
+    }
+
+    .win-showcase img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Sleek Android Phone Frame */
+    .phone-frame {
+      position: absolute;
+      right: 12px;
+      bottom: 24px;
+      width: 320px;
+      height: 648px;
+      border-radius: 36px;
+      background: #101114;
+      border: 5px solid #292c34;
+      box-shadow: 0 36px 84px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 14px 14px;
+    }
+
+    .phone-notch {
+      width: 82px;
+      height: 18px;
+      border-radius: 99px;
+      background: #07080a;
+      margin: 0 auto 12px;
+    }
+
+    .phone-card {
+      background: #1b1c20;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 11px;
+      padding: 11px 12px;
+      margin-bottom: 9px;
+    }
+
+    .brand-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding-left: 16px;
+    }
+
+    .icon-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+      margin-bottom: 26px;
+    }
+
+    .brand-icon-main {
+      width: 132px;
+      height: 132px;
+      border-radius: 30px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .brand-icon-sub {
+      width: 62px;
+      height: 62px;
+      border-radius: 15px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .s6-wordmark {
+      font-size: 82px;
+      font-weight: 700;
+      color: #f6f8fb;
+      letter-spacing: -0.035em;
+      line-height: 1.04;
+      margin-bottom: 16px;
+    }
+
+    .s6-tagline {
+      font-size: 27px;
+      font-weight: 700;
+      color: #d6dae2;
+      margin-bottom: 34px;
+      line-height: 1.4;
+    }
+
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      width: 100%;
+    }
+
+    .pillar-card {
+      background: #16171b;
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .pillar-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #f2f4f8;
+      margin-bottom: 6px;
+    }
+
+    .pillar-sub {
+      font-size: 14px;
+      color: #9499a5;
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="root"
+    data-composition-id="main"
+    data-width="1920"
+    data-height="1080"
+    data-fps="30"
+    data-duration="30"
+  >
+    <!-- Mastered 30s unified soundtrack (Flow intro + obsidian synth bed + synced UI SFX) -->
+    <audio
+      id="bgm"
+      class="clip"
+      src="assets/media/soundtrack.wav"
+      data-start="0"
+      data-duration="30"
+      data-track-index="1"
+    ></audio>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 1 (0.0s - 4.0s): HOOK + GOOGLE FLOW DARK HARDWARE OPENER       -->
+    <!-- =================================================================== -->
+    <section id="scene-1" class="scene" data-beat="hook">
+      <video
+        id="flow-video"
+        class="clip"
+        src="assets/media/flow_opener.mp4"
+        data-start="0"
+        data-duration="4.0"
+        data-track-index="0"
+        muted
+        playsinline
+      ></video>
+      <div class="s1-scrim"></div>
+
+      <div class="s1-content">
+        <div class="pain-row" id="s1-pains">
+          <div class="pain-chip">公网 IP<span class="pain-strike"></span></div>
+          <div class="pain-chip">端口映射<span class="pain-strike"></span></div>
+          <div class="pain-chip">路由器设置<span class="pain-strike"></span></div>
+          <div class="pain-chip">防火墙放行<span class="pain-strike"></span></div>
+        </div>
+
+        <div class="s1-eyebrow" id="s1-eyebrow">
+          <span class="dot direct"></span>
+          <span>Tether. · 开源极简异地组网与远控</span>
+        </div>
+
+        <h1 class="s1-title" id="s1-title">不用公网 IP，登录即组网。</h1>
+        <p class="s1-sub" id="s1-sub">所有设备自动进一张加密私网，像在同一个局域网里</p>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 2 (4.0s - 10.0s): REAL MAIN MATRIX UI                         -->
+    <!-- =================================================================== -->
+    <section id="scene-2" class="scene ui-backdrop" data-beat="matrix">
+      <header class="top-bar" id="s2-header">
+        <div class="top-bar-left">
+          <span class="step-pill">01 · 登录即组网</span>
+          <h2 class="step-title">家里 NAS · 公司电脑 · 云服务器，自动同处一张加密私网</h2>
+        </div>
+        <div class="top-metric-pill mono">
+          <span class="dot direct"></span>
+          <span>100.64.0.0/10 · 个人 100 台免费</span>
+        </div>
+      </header>
+
+      <div class="app-frame" id="s2-window">
+        <!-- Left 54px Incipit Micro-Rail -->
+        <aside class="left-rail">
+          <div class="win-dots">
+            <span class="win-dot"></span>
+            <span class="win-dot"></span>
+            <span class="win-dot"></span>
+          </div>
+          <div class="rail-icon-btn active">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </div>
+          <div class="rail-icon-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="rail-minimap">
+            <div class="mm-group">
+              <span class="mm-bar head active"></span>
+              <span class="mm-bar item"></span>
+              <span class="mm-bar item"></span>
+              <span class="mm-bar item"></span>
+            </div>
+            <div class="mm-group">
+              <span class="mm-bar head"></span>
+              <span class="mm-bar item"></span>
+              <span class="mm-bar item"></span>
+            </div>
+            <div class="mm-group">
+              <span class="mm-bar head"></span>
+              <span class="mm-bar item"></span>
+              <span class="mm-bar item"></span>
+            </div>
+          </div>
+
+          <!-- Minimap Hover Popover -->
+          <div class="minimap-popover" id="s2-mm-pop">
+            <div style="font-size: 13px; font-weight: 700; color: #eceef2;">Home · 家里</div>
+            <div class="mono" style="font-size: 11.5px; color: #9ac584; margin-top: 2px;">3/3 在线 · P2P 局域网直连</div>
+          </div>
+        </aside>
+
+        <!-- Main Matrix Area -->
+        <main class="matrix-scroll">
+          <!-- Group 1: Home -->
+          <section class="group-lane focused">
+            <div class="group-head">
+              <div class="group-head-left">
+                <span class="group-title">Home · 家里</span>
+                <span class="group-sub">家庭内网 · 局域网子网路由就绪</span>
+              </div>
+              <span class="group-count mono">3 / 3</span>
+            </div>
+            <div class="cards-grid">
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">本地群晖 NAS 节点</span>
+                      <span class="live-badge mono">LIVE</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.3</span>
+                  </div>
+                  <p class="card-desc">Windows/Linux 实机 Rust 节点 · 端到端加密已接通</p>
+                  <div class="tags-row">
+                    <span class="tag">#live</span><span class="tag">#nas</span><span class="tag mono">:5500</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 0.4 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">控屏</span><span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="dev-card" id="s2-nas-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">群晖 NAS DS923+</span>
+                    </div>
+                    <span class="ip-pill mono" id="s2-nas-ip">100.64.0.2</span>
+                  </div>
+                  <p class="card-desc">4×16TB RAID5 · 影音存储、SMB 与家庭子网网关</p>
+                  <div class="tags-row">
+                    <span class="tag">#nas</span><span class="tag">#smb</span><span class="tag">#docker</span><span class="tag mono">:5000</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 2.1 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn primary">控屏</span><span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">书房台式机 Win11</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.5</span>
+                  </div>
+                  <p class="card-desc">4K 60fps 硬件编解码就绪 · 支持剪贴板与音频直通</p>
+                  <div class="tags-row">
+                    <span class="tag">#home</span><span class="tag">#gpu</span><span class="tag">#4k60</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 3.4 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">控屏</span><span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Group 2: Office -->
+          <section class="group-lane">
+            <div class="group-head">
+              <div class="group-head-left">
+                <span class="group-title">Office · 公司</span>
+                <span class="group-sub">办公设备 · 对称 NAT 自动穿透</span>
+              </div>
+              <span class="group-count mono">2 / 3</span>
+            </div>
+            <div class="cards-grid">
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">工位主力工作站</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.12</span>
+                  </div>
+                  <p class="card-desc">公司办公主力机 · 生日打洞直连，无需公司 VPN</p>
+                  <div class="tags-row">
+                    <span class="tag">#work</span><span class="tag">#dual-screen</span><span class="tag">#rdp</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 6.8 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">控屏</span><span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">公司内网编译机</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.15</span>
+                  </div>
+                  <p class="card-desc">企业防火墙禁 UDP · 经深圳盲中继密文转发，中继不可读</p>
+                  <div class="tags-row">
+                    <span class="tag">#work</span><span class="tag">#linux</span><span class="tag mono">:8080</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge relay mono"><span class="dot relay"></span>加密中继 · 24.5 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="dev-card offline">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">设计部 Mac Studio</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.18</span>
+                  </div>
+                  <p class="card-desc">当前深度休眠 · 可通过同网段网关一键远程唤醒 (WoL)</p>
+                  <div class="tags-row">
+                    <span class="tag">#work</span><span class="tag">#sleep</span><span class="tag">#wol</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge"><span class="dot offline"></span>休眠 · 2 小时前</span>
+                  <div class="act-group">
+                    <span class="act-btn">远程唤醒</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Group 3: Cloud -->
+          <section class="group-lane">
+            <div class="group-head">
+              <div class="group-head-left">
+                <span class="group-title">Cloud · 云服务器</span>
+                <span class="group-sub">无公网 22 端口暴露 · 私网直达</span>
+              </div>
+              <span class="group-count mono">2 / 2</span>
+            </div>
+            <div class="cards-grid">
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">阿里云香港轻量</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.31</span>
+                  </div>
+                  <p class="card-desc">公网 22 端口已彻底关闭 · 仅允许加密私网免密登录</p>
+                  <div class="tags-row">
+                    <span class="tag">#cloud</span><span class="tag">#ssh</span><span class="tag">#docker</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 18.2 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="dev-card">
+                <div>
+                  <div class="card-top">
+                    <div class="card-name-wrap">
+                      <span class="card-name">AWS 东京生产服</span>
+                    </div>
+                    <span class="ip-pill mono">100.64.0.38</span>
+                  </div>
+                  <p class="card-desc">生产数据库与 API 集群 · 私网直连免跳板机</p>
+                  <div class="tags-row">
+                    <span class="tag">#cloud</span><span class="tag">#prod</span><span class="tag">#arm64</span>
+                  </div>
+                </div>
+                <div class="card-foot">
+                  <span class="link-badge direct mono"><span class="dot direct"></span>P2P 直连 · 46.0 ms</span>
+                  <div class="act-group">
+                    <span class="act-btn">终端</span>
+                  </div>
+                </div>
+              </article>
+
+              <div class="add-slot">+ 添加设备 · 登录即自动入网</div>
+            </div>
+          </section>
+
+          <!-- Floating Bottom Command Dock -->
+          <div class="dock-wrap">
+            <div class="command-dock">
+              <span class="dock-wordmark">Tether.</span>
+              <div class="dock-search">
+                <span>搜索设备、IP 或 9 位协助码</span>
+                <span class="kbd mono">Ctrl K</span>
+              </div>
+              <span class="dock-div"></span>
+              <div class="dock-metrics mono">
+                <span>9/100 台免费</span>
+                <span>·</span>
+                <span style="color: #9ac584;">8 在线</span>
+              </div>
+              <span class="dock-div"></span>
+              <div class="dock-filters">
+                <span class="f-pill active">全部</span>
+                <span class="f-pill">P2P 直连</span>
+                <span class="f-pill">#nas</span>
+                <span class="f-pill">#work</span>
+                <span class="f-pill">#cloud</span>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- Right Edge Rail -->
+        <aside class="edge-rail">
+          <div class="edge-btn">网络栈</div>
+          <div class="edge-btn">闪传</div>
+        </aside>
+
+        <!-- Vector Cursor for Scene 2 -->
+        <svg class="cursor" id="s2-cursor" viewBox="0 0 24 24">
+          <path d="M4 2L20 11.5L12.6 13.4L9.2 21L4 2Z" fill="#f6f8fb" stroke="#111214" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 3 (10.0s - 16.0s): ZERO-KNOWLEDGE E2EE & DUAL-MODE TUN STACK  -->
+    <!-- =================================================================== -->
+    <section id="scene-3" class="scene ui-backdrop" data-beat="security">
+      <header class="top-bar" id="s3-header">
+        <div class="top-bar-left">
+          <span class="step-pill">02 · 零知识端到端安全</span>
+          <h2 class="step-title">点对点直连不绕路 · 私钥锁死本机 · 盲中继 0 明文</h2>
+        </div>
+        <div class="top-metric-pill mono">
+          <span class="dot direct"></span>
+          <span>X25519 + ChaCha20-Poly1305 · DPAPI</span>
+        </div>
+      </header>
+
+      <div class="app-frame" id="s3-window">
+        <aside class="left-rail">
+          <div class="win-dots"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+          <div class="rail-icon-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+          <div class="rail-icon-btn active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        </aside>
+
+        <div class="s3-grid">
+          <!-- Left Column: E2EE Inspector Popover + Live P2P Upgrade -->
+          <div class="s3-col">
+            <div class="e2ee-popover-card" id="s3-popover">
+              <div class="pop-head">
+                <div class="pop-title">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8fb67a" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span>零知识加密链路透视 · 群晖 NAS DS923+</span>
+                </div>
+                <span class="live-badge mono" style="font-size: 13px; padding: 4px 10px;">P2P 直连 · 2.1 ms</span>
+              </div>
+
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-k">密钥交换与加密协议</span>
+                  <span class="kv-v mono">X25519 + Noise_IK / ChaCha20-Poly1305</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">本机私钥保险库</span>
+                  <span class="kv-v mono">Win32 DPAPI / Android FBE 硬件锁死</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">对端身份公钥指纹</span>
+                  <span class="kv-v mono">ed25519:6bb4·459e·bd9a·97fd</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">NAT 穿透路径</span>
+                  <span class="kv-v">Symmetric NAT 生日打洞 → 点对点直连</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">控制面 / 盲中继可见明文</span>
+                  <span class="kv-v safe mono">0 Bytes（私钥永不出本机）</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">MagicDNS 内网域名</span>
+                  <span class="kv-v mono">nas.tether.lan → 100.64.0.2</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Relay -> P2P Direct Upgrade Card -->
+            <div class="upgrade-card" id="s3-upgrade-card">
+              <div>
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+                  <span style="font-size: 18px; font-weight: 700; color: #f2f4f8;">公司内网编译机</span>
+                  <span class="ip-pill mono">100.64.0.15</span>
+                </div>
+                <div id="s3-upgrade-status-relay" class="link-badge relay mono" style="font-size: 14px;">
+                  <span class="dot relay"></span>深圳盲中继密文转发 · 24.5 ms（中继不可见内容）
+                </div>
+                <div id="s3-upgrade-status-direct" class="link-badge direct mono" style="font-size: 14px; display: none;">
+                  <span class="dot direct"></span>打洞成功 · 已切换 P2P 点对点直连 · 5.8 ms
+                </div>
+              </div>
+              <div class="upgrade-btn" id="s3-upgrade-btn">
+                <span id="s3-up-lbl-1">尝试 P2P 打洞</span>
+                <span id="s3-up-lbl-2" style="display: none;">✓ P2P 已直连</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Dual-Mode Network Stack Drawer -->
+          <div class="s3-col">
+            <div class="drawer-panel" id="s3-drawer">
+              <div class="pop-head" style="margin-bottom: 4px; padding-bottom: 14px;">
+                <div class="pop-title" style="font-size: 19px;">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#989ca6" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                  <span>双模式组网与端口直达</span>
+                </div>
+                <span class="mono" style="font-size: 12.5px; color: #8e929b;">免驱动 / TUN 自由切换</span>
+              </div>
+
+              <div>
+                <div class="drawer-sec-label">组网运行模式</div>
+                <div class="mode-card selected" id="s3-mode-driverless">
+                  <div class="mode-head">
+                    <span>免驱动应用层加密直连</span>
+                    <span class="mono" style="font-size: 13px;">
+                      <span id="s3-mode-a-on" style="color: #9ac584;">● 当前启用</span>
+                      <span id="s3-mode-a-off" style="color: #8e929b; display: none;">免驱动模式</span>
+                    </span>
+                  </div>
+                  <p class="mode-desc">零管理员权限、零虚拟网卡安装弹窗。纯用户态加密承载控屏、终端、闪传与本地端口隧道。</p>
+                </div>
+
+                <div class="mode-card" id="s3-mode-tun">
+                  <div class="mode-head">
+                    <span>全局虚拟局域网 (TUN 100.64.x.x)</span>
+                    <span class="mono" style="font-size: 13px;">
+                      <span id="s3-mode-b-off" style="color: #8e929b;">100.64.x.x</span>
+                      <span id="s3-mode-b-on" style="color: #9ac584; display: none;">● TUN 已启用</span>
+                    </span>
+                  </div>
+                  <p class="mode-desc">一键启用 Wintun 虚拟局域网，直接用资源管理器访问 \\100.64.0.2 或原生 SMB / RDP 直连。</p>
+                </div>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-size: 15.5px; font-weight: 700; color: #eceef2;">MagicDNS 内网域名解析</div>
+                  <div class="mono" style="font-size: 13px; color: #8e929b; margin-top: 2px;">*.tether.lan → 100.64.0.0/10</div>
+                </div>
+                <div class="switch-pill on"><div class="switch-thumb"></div></div>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-size: 15.5px; font-weight: 700; color: #eceef2;">群晖 DSM 管理后台 <span class="mono" style="font-size: 12px; color: #9ac584;">[实机隧道]</span></div>
+                  <div class="mono" style="font-size: 13px; color: #8e929b; margin-top: 2px;">synology-nas:5000 → 127.0.0.1:15000</div>
+                </div>
+                <div class="switch-pill" id="s3-dsm-switch"><div class="switch-thumb" id="s3-dsm-thumb"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="toast-bar" id="s3-toast">✓ 已开启全局虚拟局域网 (TUN 100.64.0.1) · 原生 SMB / RDP 可直连</div>
+        </div>
+
+        <aside class="edge-rail">
+          <div class="edge-btn active">网络栈</div>
+          <div class="edge-btn">闪传</div>
+        </aside>
+
+        <svg class="cursor" id="s3-cursor" viewBox="0 0 24 24">
+          <path d="M4 2L20 11.5L12.6 13.4L9.2 21L4 2Z" fill="#f6f8fb" stroke="#111214" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 4 (16.0s - 21.5s): IMMERSIVE REMOTE DESKTOP + ENCRYPTED SHELL -->
+    <!-- =================================================================== -->
+    <section id="scene-4" class="scene ui-backdrop" data-beat="control">
+      <header class="top-bar" id="s4-header">
+        <div class="top-bar-left">
+          <span class="step-pill">03 · 组网与远控合一</span>
+          <h2 class="step-title">一键 60FPS 沉浸式控屏 · 免开公网 22 端口直连终端</h2>
+        </div>
+        <div class="top-metric-pill mono">
+          <span class="dot direct"></span>
+          <span>双向剪贴板 · 隐私黑屏 · 多屏切换</span>
+        </div>
+      </header>
+
+      <div class="app-frame" id="s4-window">
+        <aside class="left-rail">
+          <div class="win-dots"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+          <div class="rail-icon-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+          <div class="rail-icon-btn active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        </aside>
+
+        <div class="s4-stage">
+          <!-- Part A: Remote Desktop Stage (16.0s - 18.7s) -->
+          <div class="s4-view" id="s4-desktop">
+            <div class="session-hud">
+              <span class="dot direct"></span>
+              <span style="font-size: 15px; font-weight: 700; color: #f2f4f8;">书房台式机 Win11</span>
+              <span class="mono" style="font-size: 13.5px; color: #989ca6;">P2P 直连 · 3.4 ms · 3840×2160 · 60 FPS</span>
+              <span class="dock-div"></span>
+              <span class="hud-btn">屏 1/2</span>
+              <span class="hud-btn active">原画 4:4:4</span>
+              <span class="hud-btn active">✓ 剪贴板</span>
+              <span class="hud-btn">隐私屏</span>
+              <span class="hud-btn" id="s4-switch-term-btn">终端</span>
+              <span class="dock-div"></span>
+              <span class="hud-btn">挂起</span>
+              <span class="hud-btn danger">断开</span>
+            </div>
+
+            <div class="remote-viewport">
+              <div class="mock-win">
+                <div class="mock-win-bar">
+                  <span class="mono">studio-desktop · crates/tether-engine/src/engine.rs</span>
+                  <span class="mono" style="color: #9ac584;">● E2EE NVENC 60 FPS</span>
+                </div>
+                <div class="code-body mono">
+                  <div><span class="c-muted">01</span>  <span class="c-sage">pub async fn</span> establish_p2p_session(peer: &amp;PeerIdentity) -&gt; Result&lt;Session&gt; {</div>
+                  <div><span class="c-muted">02</span>      <span class="c-muted">// Noise_IK + X25519 triple-DH handshake (private key never leaves vault)</span></div>
+                  <div><span class="c-muted">03</span>      <span class="c-sage">let</span> cipher = NoiseSession::initiate(&amp;local_vault, &amp;peer.x25519_pub)?;</div>
+                  <div><span class="c-muted">04</span>      <span class="c-sage">let</span> transport = nat_punch_or_blind_relay(peer.endpoints).<span class="c-amber">await</span>?;</div>
+                  <div><span class="c-muted">05</span>      info!(<span class="c-amber">"P2P Direct established · RTT 3.4 ms · Relay plaintext: 0 Bytes"</span>);</div>
+                  <div><span class="c-muted">06</span>      Ok(Session::new(transport, cipher))</div>
+                  <div><span class="c-muted">07</span>  }</div>
+                  <div style="margin-top: 22px; padding: 14px 16px; background: #191b20; border-radius: 9px; border: 1px solid rgba(143,182,122,0.25);">
+                    <div style="color: #9ac584; font-weight: 700;">✓ 远端桌面实时画面流 · 0 丢帧</div>
+                    <div style="color: #989ca6; font-size: 13.5px; margin-top: 4px;">支持双屏无缝切换、双向剪贴板同步、物理显示器防窥隐私黑屏与 Ctrl+Alt+Del 注入</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mock-win">
+                <div class="mock-win-bar">
+                  <span class="mono">实时链路遥测</span>
+                  <span class="mono" style="color: #9ac584;">LIVE</span>
+                </div>
+                <div class="code-body mono" style="font-size: 14px; display: flex; flex-direction: column; gap: 14px;">
+                  <div style="padding: 12px 14px; background: #191b20; border-radius: 8px;">
+                    <div style="color: #8e929b; font-size: 12px;">传输路径</div>
+                    <div style="color: #9ac584; font-size: 17px; font-weight: 700; margin-top: 4px;">P2P 直连 (STUN 打洞)</div>
+                  </div>
+                  <div style="padding: 12px 14px; background: #191b20; border-radius: 8px;">
+                    <div style="color: #8e929b; font-size: 12px;">端到端往返延迟 / 帧率</div>
+                    <div style="color: #f2f4f8; font-size: 17px; font-weight: 700; margin-top: 4px;">3.4 ms · 60 FPS</div>
+                  </div>
+                  <div style="padding: 12px 14px; background: #191b20; border-radius: 8px;">
+                    <div style="color: #8e929b; font-size: 12px;">硬件编解码与色彩</div>
+                    <div style="color: #f2f4f8; font-size: 17px; font-weight: 700; margin-top: 4px;">H.265 4:4:4 原画</div>
+                  </div>
+                  <div style="padding: 12px 14px; background: #191b20; border-radius: 8px;">
+                    <div style="color: #8e929b; font-size: 12px;">会话端到端加密</div>
+                    <div style="color: #9ac584; font-size: 15px; font-weight: 700; margin-top: 4px;">ChaCha20-Poly1305</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="stream-logs mono">
+                <div style="color: #9ac584;">[QUIC] 端到端会话已建立 · X25519 + Noise_IK / ChaCha20-Poly1305</div>
+                <div>[VIDEO] 硬件解码已启用 (H.265 4:4:4 · 3840×2160 · 60 FPS · 双向剪贴板就绪)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Part B: Encrypted Terminal View (18.7s - 21.5s) -->
+          <div class="s4-view" id="s4-terminal">
+            <div class="session-hud">
+              <span class="dot direct"></span>
+              <span style="font-size: 15px; font-weight: 700; color: #f2f4f8;">阿里云香港轻量</span>
+              <span class="mono" style="font-size: 13.5px; color: #989ca6;">LIVE E2EE Shell · 100.64.0.31 · 18.2 ms</span>
+              <span class="dock-div"></span>
+              <span class="hud-btn">切到控屏</span>
+              <span class="hud-btn">挂起</span>
+              <span class="hud-btn danger">断开</span>
+            </div>
+
+            <div class="terminal-box">
+              <div class="term-head">
+                <div>
+                  <div style="font-size: 26px; font-weight: 700; color: #f2f4f8; letter-spacing: -0.02em;"># hk-edge-01</div>
+                  <div class="mono" style="font-size: 14.5px; color: #8e929b; margin-top: 5px;">Debian 12 · tetherd 0.1 · hk.tether.lan</div>
+                </div>
+                <div class="step-pill mono" style="font-size: 14px; padding: 7px 14px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8fb67a" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span>E2EE PTY · 无公网 22 端口</span>
+                </div>
+              </div>
+
+              <div class="term-lines mono">
+                <div style="color: #9ac584;">Tether LIVE Encrypted Shell · 已通过 P2P 直连接入 hk-edge-01 (100.64.0.31)</div>
+                <div style="color: #7d828d;">无需开放公网 22 端口 · 密钥协商: X25519 + Noise_IK / ChaCha20-Poly1305</div>
+
+                <div style="margin-top: 12px; color: #f3f5f8;">
+                  <span style="color: #9ac584;">lin@hk-edge-01:~ $ </span>
+                  <span class="term-typed-wrap" id="s4-typed-cmd">tether status &amp;&amp; docker ps</span>
+                </div>
+
+                <div id="s4-term-out-1" style="color: #9ac584; margin-top: 6px;">Node: hk-edge-01 (100.64.0.31 / hk.tether.lan) · Path: P2P-Direct (18.2 ms)</div>
+                <div id="s4-term-out-2" style="color: #d6dae2;">Private Key: Sealed locally (0 bytes synced to control plane)</div>
+                <div id="s4-term-out-3" style="color: #9ac584;">Public TCP/22 Port: CLOSED · Zero brute-force exposure</div>
+                <div id="s4-term-out-4" style="color: #989ca6; margin-top: 8px; white-space: pre;">CONTAINER ID   IMAGE                    STATUS       PORTS</div>
+                <div id="s4-term-out-5" style="color: #eceef2; white-space: pre;">8a91c0d4211f   ghcr.io/tether/tetherd   Up 24 days   mesh-e2ee (private)</div>
+                <div id="s4-term-out-6" style="color: #eceef2; white-space: pre;">4e12f9b8103a   postgres:16-alpine       Up 18 days   100.64.0.31:5432</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <svg class="cursor" id="s4-cursor" viewBox="0 0 24 24">
+          <path d="M4 2L20 11.5L12.6 13.4L9.2 21L4 2Z" fill="#f6f8fb" stroke="#111214" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 5 (21.5s - 25.5s): FILE DROP, PORT TUNNELS & 9-DIGIT ASSIST   -->
+    <!-- =================================================================== -->
+    <section id="scene-5" class="scene ui-backdrop" data-beat="drop">
+      <header class="top-bar" id="s5-header">
+        <div class="top-bar-left">
+          <span class="step-pill">04 · 闪传 · 端口隧道 · 临时远控</span>
+          <h2 class="step-title">不限速 P2P 加密闪传 · 内网端口映射 · 9 位协助码即连</h2>
+        </div>
+        <div class="top-metric-pill mono">
+          <span class="dot direct"></span>
+          <span>BLAKE3 逐块验签 · SPAKE2+ 协助码</span>
+        </div>
+      </header>
+
+      <div class="app-frame" id="s5-window">
+        <aside class="left-rail">
+          <div class="win-dots"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+          <div class="rail-icon-btn active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        </aside>
+
+        <div class="s5-grid">
+          <!-- Left: Local Port Tunnels + 9-Digit Temporary Assist Code -->
+          <div class="s3-col" style="justify-content: space-between;">
+            <div class="drawer-panel">
+              <div class="pop-head" style="margin-bottom: 4px; padding-bottom: 14px;">
+                <div class="pop-title" style="font-size: 19px;">一键内网端口直达（免暴露公网端口）</div>
+                <span class="live-badge mono" style="font-size: 12.5px;">端到端 TCP 隧道</span>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-size: 16px; font-weight: 700; color: #f2f4f8;">群晖 DSM 管理后台 <span class="mono" style="font-size: 12px; color: #9ac584;">[已映射]</span></div>
+                  <div class="mono" style="font-size: 13.5px; color: #989ca6; margin-top: 3px;">synology-nas:5000 → http://127.0.0.1:15000</div>
+                </div>
+                <div class="switch-pill on"><div class="switch-thumb"></div></div>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-size: 16px; font-weight: 700; color: #f2f4f8;">内网 GitLab / CI 面板 <span class="mono" style="font-size: 12px; color: #9ac584;">[已映射]</span></div>
+                  <div class="mono" style="font-size: 13.5px; color: #989ca6; margin-top: 3px;">ci-runner-02:8080 → http://127.0.0.1:18088</div>
+                </div>
+                <div class="switch-pill on"><div class="switch-thumb"></div></div>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-size: 16px; font-weight: 700; color: #f2f4f8;">家庭 SMB 共享磁盘</div>
+                  <div class="mono" style="font-size: 13.5px; color: #989ca6; margin-top: 3px;">synology-nas:445 → 127.0.0.1:10445</div>
+                </div>
+                <div class="switch-pill on"><div class="switch-thumb"></div></div>
+              </div>
+            </div>
+
+            <!-- 9-Digit Assist Code Banner + Command Dock -->
+            <div style="display: flex; flex-direction: column; gap: 14px;" id="s5-assist-wrap">
+              <div class="assist-banner" id="s5-assist-banner">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <span class="dot direct"></span>
+                  <span>检测到临时协助码 <strong class="mono" style="font-size: 18px; color: #ffffff;">948 271 605</strong>（SPAKE2+ 端到端加密）</span>
+                </div>
+                <span class="assist-cta">立即远控 →</span>
+              </div>
+
+              <div class="command-dock" style="width: 100%; justify-content: space-between;">
+                <span class="dock-wordmark">Tether.</span>
+                <div class="dock-search" style="flex: 1; color: #f2f4f8; border-color: rgba(143,182,122,0.45);">
+                  <span class="mono" style="font-size: 16px; font-weight: 700;">948 271 605</span>
+                  <span class="kbd mono">Ctrl K</span>
+                </div>
+                <div class="dock-metrics mono">
+                  <span>9/100 台免费</span>
+                  <span>·</span>
+                  <span style="color: #9ac584;">8 在线</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: P2P BLAKE3 File Drop Tray -->
+          <div class="s3-col">
+            <div class="drawer-panel" style="height: 100%; justify-content: space-between;">
+              <div>
+                <div class="pop-head" style="margin-bottom: 16px; padding-bottom: 14px;">
+                  <div class="pop-title" style="font-size: 19px;">端到端文件闪传（不经云盘限速）</div>
+                  <span class="live-badge mono" style="font-size: 12.5px;">BLAKE3 验签</span>
+                </div>
+
+                <div style="padding: 20px; border-radius: 12px; border: 1px dashed rgba(255,255,255,0.16); background: #191b1f; text-align: center; margin-bottom: 18px;">
+                  <div style="font-size: 16px; font-weight: 700; color: #f2f4f8;">拖放任意大文件直传私网设备</div>
+                  <div class="mono" style="font-size: 13px; color: #8e929b; margin-top: 6px;">ChaCha20-Poly1305 分块加密 · 满带宽 P2P 直传</div>
+                </div>
+
+                <!-- Live animated transfer 1 -->
+                <div class="tx-card" style="margin-bottom: 14px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="mono" style="font-size: 16px; font-weight: 700; color: #f2f4f8;">Q4-Design-System-v3.fig</span>
+                    <span class="mono" style="font-size: 14px; color: #9ac584;">94.2 MB/s</span>
+                  </div>
+                  <div style="font-size: 13.5px; color: #989ca6; margin-top: 4px;">148.6 MB → 群晖 NAS DS923+ (100.64.0.2)</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="s5-tx-bar"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;" class="mono">
+                    <span id="s5-tx-status-sending" style="color: #d6dae2;">正在 P2P 加密分块直传…</span>
+                    <span id="s5-tx-status-done" style="color: #9ac584; display: none;">✓ BLAKE3 已验签 · b3:7a1e…9f04</span>
+                    <span style="color: #9ac584;">P2P 直连</span>
+                  </div>
+                </div>
+
+                <!-- Completed transfer 2 -->
+                <div class="tx-card" style="margin-bottom: 14px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="mono" style="font-size: 16px; font-weight: 700; color: #f2f4f8;">Tether_0.1.0_android_arm64.apk</span>
+                    <span class="mono" style="font-size: 14px; color: #9ac584;">112.4 MB/s</span>
+                  </div>
+                  <div style="font-size: 13.5px; color: #989ca6; margin-top: 4px;">16.4 MB → 工位主力工作站 (100.64.0.12)</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 100%;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; font-size: 13px;" class="mono">
+                    <span style="color: #9ac584;">✓ BLAKE3 已验签 · b3:4c92…118f</span>
+                    <span style="color: #9ac584;">P2P 直连</span>
+                  </div>
+                </div>
+
+                <!-- Completed transfer 3 -->
+                <div class="tx-card">
+                  <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="mono" style="font-size: 16px; font-weight: 700; color: #f2f4f8;">Synology-Photos-Archive.tar.zst</span>
+                    <span class="mono" style="font-size: 14px; color: #9ac584;">108.6 MB/s</span>
+                  </div>
+                  <div style="font-size: 13.5px; color: #989ca6; margin-top: 4px;">2.40 GB → 群晖 NAS DS923+ (100.64.0.2)</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 100%;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; font-size: 13px;" class="mono">
+                    <span style="color: #9ac584;">✓ BLAKE3 已验签 · b3:91d0…e3a7</span>
+                    <span style="color: #9ac584;">P2P 直连</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="switch-row" style="background: #171c18; border-color: rgba(143, 182, 122, 0.28);">
+                <div style="font-size: 14px; color: #cfd3dc;">端到端分块校验 · 中继服务器 0 Bytes 明文落地</div>
+                <span class="mono" style="font-size: 13px; color: #9ac584; font-weight: 700;">100% E2EE</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="edge-rail">
+          <div class="edge-btn">网络栈</div>
+          <div class="edge-btn active">闪传</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCENE 6 (25.5s - 30.0s): WINDOWS + ANDROID NATIVE FINALE            -->
+    <!-- =================================================================== -->
+    <section id="scene-6" class="scene" data-beat="finale">
+      <div class="s6-layout">
+        <!-- Left: Real Windows Desktop + Real Android Mobile Native Clients -->
+        <div class="device-showcase">
+          <div class="win-showcase" id="s6-win">
+            <div class="win-showcase-bar">
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span>
+                <span class="mono" style="margin-left: 8px; color: #eceef2; font-weight: 700;">Tether.exe</span>
+              </div>
+              <span class="mono" style="color: #9ac584;">Windows 原生客户端 · EXE / NSIS 安装包</span>
+            </div>
+            <img src="assets/media/tether-live-ui.png" alt="Tether Windows Native Client" />
+          </div>
+
+          <div class="phone-frame" id="s6-phone">
+            <div class="phone-notch"></div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 0 4px;">
+              <span style="font-size: 19px; font-weight: 700; color: #f4f6fa; letter-spacing: -0.03em;">Tether.</span>
+              <span class="live-badge mono" style="font-size: 10.5px;">Android 原生</span>
+            </div>
+
+            <div style="font-size: 11.5px; color: #8e929b; margin: 2px 4px 7px;">Home · 家里（3 在线）</div>
+            <div class="phone-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-size: 13.5px; font-weight: 700; color: #f2f4f8;">本地群晖 NAS</span>
+                <span class="mono" style="font-size: 11px; color: #adb2bd;">100.64.0.3</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                <span class="mono" style="font-size: 11px; color: #9ac584;">● P2P 直连 · 0.4 ms</span>
+                <span class="act-btn" style="font-size: 10.5px; padding: 2px 8px;">控屏</span>
+              </div>
+            </div>
+
+            <div class="phone-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-size: 13.5px; font-weight: 700; color: #f2f4f8;">书房台式机 Win11</span>
+                <span class="mono" style="font-size: 11px; color: #adb2bd;">100.64.0.5</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                <span class="mono" style="font-size: 11px; color: #9ac584;">● P2P 直连 · 3.4 ms</span>
+                <span class="act-btn" style="font-size: 10.5px; padding: 2px 8px;">控屏</span>
+              </div>
+            </div>
+
+            <div style="font-size: 11.5px; color: #8e929b; margin: 8px 4px 7px;">Office · 公司</div>
+            <div class="phone-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-size: 13.5px; font-weight: 700; color: #f2f4f8;">工位主力工作站</span>
+                <span class="mono" style="font-size: 11px; color: #adb2bd;">100.64.0.12</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                <span class="mono" style="font-size: 11px; color: #9ac584;">● P2P 直连 · 6.8 ms</span>
+                <span class="act-btn" style="font-size: 10.5px; padding: 2px 8px;">终端</span>
+              </div>
+            </div>
+
+            <div style="font-size: 11.5px; color: #8e929b; margin: 8px 4px 7px;">Cloud · 云服务器</div>
+            <div class="phone-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-size: 13.5px; font-weight: 700; color: #f2f4f8;">阿里云香港轻量</span>
+                <span class="mono" style="font-size: 11px; color: #adb2bd;">100.64.0.31</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                <span class="mono" style="font-size: 11px; color: #9ac584;">● 无 22 端口直连</span>
+                <span class="act-btn" style="font-size: 10.5px; padding: 2px 8px;">终端</span>
+              </div>
+            </div>
+
+            <div style="margin-top: auto; padding: 10px 12px; border-radius: 12px; background: #191b20; border: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+              <span class="mono" style="font-size: 11px; color: #9ac584;">● 9/100 台免费</span>
+              <span class="mono" style="font-size: 11px; color: #cfd3dc;">FBE 私钥锁死</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Nano Icons + Brand Lockup + Feature Pillars -->
+        <div class="brand-col" id="s6-brand">
+          <div class="icon-row">
+            <img class="brand-icon-main" src="assets/media/desktop-icon.png" alt="Tether Desktop Icon" />
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <img class="brand-icon-sub" src="assets/media/installer-icon.png" alt="Tether Installer Icon" />
+              <span class="mono" style="font-size: 13px; color: #8e929b;">Desktop &amp; Setup</span>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: baseline; gap: 18px;">
+            <h1 class="s6-wordmark">Tether.</h1>
+            <span class="step-pill mono" style="font-size: 14px; padding: 5px 12px;">v0.1.0 · Open Source</span>
+          </div>
+
+          <p class="s6-tagline">不用公网 IP · 登录即组网 · 点对点加密远控</p>
+
+          <div class="pillars-grid">
+            <div class="pillar-card" id="s6-p1">
+              <div class="pillar-title"><span class="dot direct"></span>Windows &amp; Android 原生双端</div>
+              <div class="pillar-sub">配套 NAS / Linux 守护进程 · 零臃肿套壳</div>
+            </div>
+            <div class="pillar-card" id="s6-p2">
+              <div class="pillar-title"><span class="dot direct"></span>个人 100 台设备以内免费</div>
+              <div class="pillar-sub">不限速点对点直连 · 家庭与办公全覆盖</div>
+            </div>
+            <div class="pillar-card" id="s6-p3">
+              <div class="pillar-title"><span class="dot direct"></span>私钥永不出本机 · 0 明文中继</div>
+              <div class="pillar-sub">Win32 DPAPI / Android FBE 硬件锁死</div>
+            </div>
+            <div class="pillar-card" id="s6-p4">
+              <div class="pillar-title"><span class="dot direct"></span>Rust + Tauri v2 开源自托管</div>
+              <div class="pillar-sub">单二进制部署协调与盲中继 · 极简交互</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="assets/vendor/gsap.min.js"></script>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // Deterministic initial states for every scene and animated element
+      gsap.set('.scene', { opacity: 0 });
+      gsap.set('#scene-1', { opacity: 1 });
+      gsap.set('#flow-video', { scale: 1.03 });
+      gsap.set('#s1-pains .pain-chip', { opacity: 0, y: 18 });
+      gsap.set('#s1-pains .pain-strike', { scaleX: 0 });
+      gsap.set(['#s1-eyebrow', '#s1-title', '#s1-sub'], { opacity: 0, y: 26 });
+
+      gsap.set('#s2-header', { opacity: 0, y: -14 });
+      gsap.set('#s2-window', { opacity: 0, y: 26, scale: 0.985 });
+      gsap.set('#s2-mm-pop', { opacity: 0, x: -10, scale: 0.95 });
+      gsap.set('#s2-cursor', { x: 960, y: 720, opacity: 0 });
+
+      gsap.set('#s3-header', { opacity: 0, y: -14 });
+      gsap.set('#s3-window', { opacity: 0, y: 20 });
+      gsap.set('#s3-popover', { opacity: 0, y: 18 });
+      gsap.set('#s3-upgrade-card', { opacity: 0, y: 18 });
+      gsap.set('#s3-drawer', { opacity: 0, x: 34 });
+      gsap.set('#s3-toast', { opacity: 0, y: 22 });
+      gsap.set('#s3-cursor', { x: 860, y: 740, opacity: 0 });
+
+      gsap.set('#s4-header', { opacity: 0, y: -14 });
+      gsap.set('#s4-window', { opacity: 0, y: 20 });
+      gsap.set('#s4-desktop', { opacity: 1 });
+      gsap.set('#s4-terminal', { opacity: 0 });
+      gsap.set('#s4-typed-cmd', { width: 0 });
+      gsap.set('#s4-term-out-1, #s4-term-out-2, #s4-term-out-3, #s4-term-out-4, #s4-term-out-5, #s4-term-out-6', { opacity: 0, y: 6 });
+      gsap.set('#s4-cursor', { x: 920, y: 520, opacity: 0 });
+
+      gsap.set('#s5-header', { opacity: 0, y: -14 });
+      gsap.set('#s5-window', { opacity: 0, y: 20 });
+      gsap.set('#s5-assist-banner', { opacity: 0, y: 14 });
+      gsap.set('#s5-tx-bar', { width: '28%' });
+
+      gsap.set('#s6-win', { opacity: 0, x: -34, scale: 0.97 });
+      gsap.set('#s6-phone', { opacity: 0, y: 46, scale: 0.96 });
+      gsap.set('#s6-brand', { opacity: 0, x: 30 });
+      gsap.set('#s6-p1, #s6-p2, #s6-p3, #s6-p4', { opacity: 0, y: 16 });
+
+      // ==================== SCENE 1 (0.0s - 4.0s) ====================
+      tl.to('#flow-video', { scale: 1.09, duration: 4.0, ease: 'none' }, 0.0);
+      tl.to('#s1-pains .pain-chip', { opacity: 1, y: 0, duration: 0.45, stagger: 0.09, ease: 'power3.out' }, 0.15);
+      tl.fromTo('#s1-pains .pain-strike', { scaleX: 0 }, { scaleX: 1, duration: 0.32, stagger: 0.07, ease: 'power2.out' }, 0.95);
+      tl.to('#s1-pains .pain-chip', { opacity: 0.48, duration: 0.35, ease: 'power1.out' }, 1.25);
+      tl.to('#s1-eyebrow', { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' }, 1.3);
+      tl.to('#s1-title', { opacity: 1, y: 0, duration: 0.65, ease: 'power3.out' }, 1.48);
+      tl.to('#s1-sub', { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out' }, 1.72);
+      tl.to('#scene-1', { opacity: 0, duration: 0.35, ease: 'power2.inOut' }, 3.72);
+
+      // ==================== SCENE 2 (4.0s - 10.0s) ====================
+      tl.to('#scene-2', { opacity: 1, duration: 0.32, ease: 'power2.out' }, 3.85);
+      tl.to('#s2-header', { opacity: 1, y: 0, duration: 0.48, ease: 'power3.out' }, 4.0);
+      tl.to('#s2-window', { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'power3.out' }, 4.08);
+      tl.to('#s2-cursor', { opacity: 1, duration: 0.25 }, 4.9);
+      // Glide cursor to Left Minimap & expand Home popover
+      tl.to('#s2-cursor', { x: 26, y: 158, duration: 0.72, ease: 'power2.inOut' }, 5.05);
+      tl.to('#s2-mm-pop', { opacity: 1, x: 0, scale: 1, duration: 0.32, ease: 'back.out(1.6)' }, 5.75);
+      // Glide cursor to 群晖 NAS DS923+ IP pill and highlight card
+      tl.to('#s2-mm-pop', { opacity: 0, x: -6, duration: 0.22 }, 6.65);
+      tl.to('#s2-cursor', { x: 1126, y: 108, duration: 0.85, ease: 'power2.inOut' }, 6.6);
+      tl.to('#s2-nas-card', {
+        borderColor: 'rgba(143, 182, 122, 0.68)',
+        backgroundColor: '#202422',
+        boxShadow: '0 0 0 1px rgba(143, 182, 122, 0.32), 0 16px 36px rgba(0, 0, 0, 0.48)',
+        duration: 0.3,
+      }, 7.35);
+      tl.to('#s2-nas-ip', {
+        color: '#a8cf93',
+        borderColor: 'rgba(143, 182, 122, 0.62)',
+        backgroundColor: 'rgba(143, 182, 122, 0.16)',
+        duration: 0.2,
+      }, 7.45);
+      tl.to('#scene-2', { opacity: 0, duration: 0.32, ease: 'power2.inOut' }, 9.72);
+
+      // ==================== SCENE 3 (10.0s - 16.0s) ====================
+      tl.to('#scene-3', { opacity: 1, duration: 0.32, ease: 'power2.out' }, 9.85);
+      tl.to('#s3-header', { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 10.0);
+      tl.to('#s3-window', { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' }, 10.05);
+      tl.to('#s3-popover', { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' }, 10.2);
+      tl.to('#s3-upgrade-card', { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 10.35);
+      tl.to('#s3-drawer', { opacity: 1, x: 0, duration: 0.55, ease: 'power3.out' }, 10.45);
+
+      // Cursor clicks "尝试 P2P 打洞" -> upgrades Relay 24.5ms to Direct 5.8ms
+      tl.to('#s3-cursor', { opacity: 1, x: 840, y: 695, duration: 0.45, ease: 'power2.out' }, 10.35);
+      tl.set('#s3-upgrade-status-relay', { display: 'none' }, 11.2);
+      tl.set('#s3-upgrade-status-direct', { display: 'inline-flex' }, 11.2);
+      tl.set('#s3-up-lbl-1', { display: 'none' }, 11.2);
+      tl.set('#s3-up-lbl-2', { display: 'inline' }, 11.2);
+      tl.to('#s3-upgrade-btn', {
+        backgroundColor: 'rgba(143, 182, 122, 0.18)',
+        borderColor: 'rgba(143, 182, 122, 0.5)',
+        color: '#a8cf93',
+        duration: 0.22,
+      }, 11.2);
+
+      // Cursor moves to right drawer -> clicks TUN 100.64.x.x mode at 13.2s
+      tl.to('#s3-cursor', { x: 1360, y: 425, duration: 0.85, ease: 'power2.inOut' }, 12.2);
+      tl.to('#s3-mode-driverless', {
+        backgroundColor: '#1b1c20',
+        borderColor: 'rgba(255, 255, 255, 0.08)',
+        duration: 0.25,
+      }, 13.2);
+      tl.set('#s3-mode-a-on', { display: 'none' }, 13.2);
+      tl.set('#s3-mode-a-off', { display: 'inline' }, 13.2);
+      tl.to('#s3-mode-tun', {
+        backgroundColor: '#1e241f',
+        borderColor: 'rgba(143, 182, 122, 0.62)',
+        duration: 0.28,
+      }, 13.2);
+      tl.set('#s3-mode-b-off', { display: 'none' }, 13.2);
+      tl.set('#s3-mode-b-on', { display: 'inline' }, 13.2);
+
+      // Cursor clicks DSM Port Tunnel switch at 14.5s + toast rises
+      tl.to('#s3-cursor', { x: 1656, y: 690, duration: 0.65, ease: 'power2.inOut' }, 13.75);
+      tl.to('#s3-dsm-switch', { backgroundColor: '#6f945d', duration: 0.22 }, 14.5);
+      tl.to('#s3-dsm-thumb', { x: 20, duration: 0.22, ease: 'power2.out' }, 14.5);
+      tl.to('#s3-toast', { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, 14.6);
+      tl.to('#scene-3', { opacity: 0, duration: 0.32, ease: 'power2.inOut' }, 15.72);
+
+      // ==================== SCENE 4 (16.0s - 21.5s) ====================
+      tl.to('#scene-4', { opacity: 1, duration: 0.32, ease: 'power2.out' }, 15.85);
+      tl.to('#s4-header', { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out' }, 16.0);
+      tl.to('#s4-window', { opacity: 1, y: 0, duration: 0.48, ease: 'power3.out' }, 16.05);
+      // Cursor glides to [终端] button in Remote Desktop HUD and clicks at 18.6s
+      tl.to('#s4-cursor', { opacity: 1, x: 1126, y: 54, duration: 0.85, ease: 'power2.inOut' }, 17.65);
+      tl.to('#s4-switch-term-btn', {
+        backgroundColor: 'rgba(143, 182, 122, 0.22)',
+        borderColor: 'rgba(143, 182, 122, 0.55)',
+        color: '#b7dda3',
+        duration: 0.16,
+      }, 18.5);
+      tl.to('#s4-desktop', { opacity: 0, duration: 0.26, ease: 'power2.inOut' }, 18.62);
+      tl.to('#s4-terminal', { opacity: 1, duration: 0.28, ease: 'power2.out' }, 18.72);
+      tl.to('#s4-cursor', { opacity: 0, duration: 0.2 }, 18.8);
+
+      // Deterministic typewriter & output reveal in Encrypted Terminal
+      tl.to('#s4-typed-cmd', { width: '310px', duration: 1.05, ease: 'steps(26)' }, 19.05);
+      tl.to('#s4-term-out-1', { opacity: 1, y: 0, duration: 0.22 }, 20.18);
+      tl.to('#s4-term-out-2', { opacity: 1, y: 0, duration: 0.22 }, 20.30);
+      tl.to('#s4-term-out-3', { opacity: 1, y: 0, duration: 0.22 }, 20.42);
+      tl.to('#s4-term-out-4, #s4-term-out-5, #s4-term-out-6', { opacity: 1, y: 0, duration: 0.24, stagger: 0.08 }, 20.54);
+      tl.to('#scene-4', { opacity: 0, duration: 0.32, ease: 'power2.inOut' }, 21.22);
+
+      // ==================== SCENE 5 (21.5s - 25.5s) ====================
+      tl.to('#scene-5', { opacity: 1, duration: 0.32, ease: 'power2.out' }, 21.35);
+      tl.to('#s5-header', { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out' }, 21.5);
+      tl.to('#s5-window', { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 21.55);
+      tl.to('#s5-assist-banner', { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 22.0);
+      // Animate BLAKE3 file drop bar 28% -> 100%
+      tl.to('#s5-tx-bar', { width: '100%', duration: 1.55, ease: 'power2.inOut' }, 21.95);
+      tl.set('#s5-tx-status-sending', { display: 'none' }, 23.52);
+      tl.set('#s5-tx-status-done', { display: 'inline' }, 23.52);
+      tl.to('#scene-5', { opacity: 0, duration: 0.35, ease: 'power2.inOut' }, 25.2);
+
+      // ==================== SCENE 6 (25.5s - 30.0s) ====================
+      tl.to('#scene-6', { opacity: 1, duration: 0.4, ease: 'power2.out' }, 25.35);
+      tl.to('#s6-win', { opacity: 1, x: 0, scale: 1, duration: 0.65, ease: 'power3.out' }, 25.5);
+      tl.to('#s6-phone', { opacity: 1, y: 0, scale: 1, duration: 0.68, ease: 'power3.out' }, 25.68);
+      tl.to('#s6-brand', { opacity: 1, x: 0, duration: 0.6, ease: 'power3.out' }, 25.62);
+      tl.to('#s6-p1, #s6-p2, #s6-p3, #s6-p4', { opacity: 1, y: 0, duration: 0.45, stagger: 0.1, ease: 'power3.out' }, 26.05);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+    })();
+  </script>
+</body>
+</html>

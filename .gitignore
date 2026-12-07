@@ -1,0 +1,44 @@
+# Rust / Cargo build outputs & machine-local toolchain config
+/target/
+/.cargo/config.toml
+
+# Node / Frontend build outputs
+/node_modules/
+/dist/
+*.tsbuildinfo
+
+# Local runtime state, private keystores, and DPAPI/FBE vaults (NEVER commit)
+/.runtime/
+*.keystore
+*.jks
+*.dpapi
+*.pem
+*.key
+
+# Release binaries (uploaded as GitHub Release assets instead of Git history)
+/release-builds/
+
+# Android Gradle caches & intermediate build outputs
+/src-tauri/gen/android/.gradle/
+/src-tauri/gen/android/app/build/
+/src-tauri/gen/android/build/
+/src-tauri/gen/android/buildSrc/build/
+/src-tauri/gen/android/local.properties
+/src-tauri/gen/android/app/src/main/jniLibs/
+
+# Promo video binaries, audio masters, local HyperFrames cache & OS proprietary fonts
+/promo/*.mp4
+/promo/tether-launch-video/node_modules/
+/promo/tether-launch-video/.hyperframes/
+/promo/tether-launch-video/snapshots*/
+/promo/tether-launch-video/assets/fonts/
+/promo/tether-launch-video/assets/media/*.mp4
+/promo/tether-launch-video/assets/media/*.wav
+/assets/branding/*-raw.jpg
+
+# OS / Editor noise
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

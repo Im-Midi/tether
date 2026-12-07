@@ -1,0 +1,39 @@
+services:
+  # 开源自托管协调服 + 零知盲中继（完全开源无设备数量限制）
+  tether-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    entrypoint: ["/usr/local/bin/tether-server"]
+    command: ["--bind", "0.0.0.0:9440", "--stun-port", "9441", "--data-dir", "/var/lib/tether-server", "--unlimited"]
+    ports:
+      - "9440:9440/tcp"
+      - "9441:9441/udp"
+    volumes:
+      - ./data/server:/var/lib/tether-server
+    restart: unless-stopped
+
+  # 群晖 / 飞牛 NAS 节点守护进程示例
+  tetherd-nas:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    network_mode: host
+    command:
+      - "--name"
+      - "群晖 NAS DS923+"
+      - "--hostname"
+      - "synology-nas"
+      - "--platform"
+      - "nas"
+      - "--group"
+      - "home"
+      - "--coord-url"
+      - "http://127.0.0.1:9440"
+      - "--data-dir"
+      - "/var/lib/tether"
+      - "--p2p-bind"
+      - "0.0.0.0:51820"
+    volumes:
+      - ./data/nas:/var/lib/tether
+    restart: unless-stopped
