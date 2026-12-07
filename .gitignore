@@ -15,8 +15,9 @@
 *.pem
 *.key
 
-# Release binaries (uploaded as GitHub Release assets instead of Git history)
+# Release binaries & local Zhihu publishing bundle (not bloated into Git history)
 /release-builds/
+/知乎发布包/
 
 # Android Gradle caches & intermediate build outputs
 /src-tauri/gen/android/.gradle/

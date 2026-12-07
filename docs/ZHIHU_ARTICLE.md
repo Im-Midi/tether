@@ -23,7 +23,7 @@
 
 > **不用公网 IP、不用开端口、不用配路由器 —— 登录即组网，所有设备自动进一张加密私网，像在同一个局域网里；同时把控屏、加密终端、满速文件闪传和内网端口直达全部整合进来。**
 
-![Tether. 主界面设备矩阵：Home / Office / Cloud 分组与实时 P2P 状态](images/ui-matrix.png)
+![Tether. 主界面设备矩阵：Home / Office / Cloud 分组与实时 P2P 状态](https://raw.githubusercontent.com/Im-Midi/tether/main/docs/images/ui-matrix.png)
 
 打开软件，没有杂乱的多级菜单和花哨弹窗，整个画面就是一张干净的哑光曜石黑设备矩阵：
 - **家里（Home）**：群晖 NAS、书房主力 Win11、软路由网关；
@@ -43,7 +43,7 @@
 - **Windows 端** 直接调用 Win32 `DPAPI (CryptProtectData)` 将私钥硬件绑定封存，**Android 端** 封存于系统 FBE 私有沙箱，私钥永远不会上传到任何服务器；
 - 节点间优先走 **P2P 点对点直连**（不绕路、不限速）；即使遇到严格禁 UDP 的企业防火墙触发中继兜底，数据也已经在发端经 **`X25519 + Noise_IK + ChaCha20-Poly1305`** 端到端加密，盲中继服务器只凭帧头 32 字节公钥转发密文，**可见明文永远是 0 Bytes**。
 
-![零知识加密链路透视与双模式网络栈抽屉](images/ui-e2ee-tun.png)
+![零知识加密链路透视与双模式网络栈抽屉](https://raw.githubusercontent.com/Im-Midi/tether/main/docs/images/ui-e2ee-tun.png)
 
 ### 2. 双模式网络栈：既要开箱免弹窗，也要完整局域网体验
 很多纯 VPN 工具一安装就弹 UAC 装虚拟网卡、改系统路由，有时候在公司电脑上根本没管理员权限。`Tether.` 在右侧「网络栈」抽屉做了 **双模式自由切换**：
@@ -56,7 +56,7 @@
 
 把网络打通之后，常用的远程操作全部做进了同一条加密通道里：
 
-![60FPS 沉浸式远程控屏与免 22 端口加密终端](images/ui-remote-control.png)
+![60FPS 沉浸式远程控屏与免 22 端口加密终端](https://raw.githubusercontent.com/Im-Midi/tether/main/docs/images/ui-remote-control.png)
 
 - **沉浸式远程桌面**：顶部仅保留一根极简悬浮 HUD 胶囊（多屏切换、原画 / 流畅、双向剪贴板同步、远端物理屏防窥黑屏、一键切换终端）；
 - **免 22 端口加密 Shell**：云服务器可以直接在防火墙里彻底关掉公网 22 端口，仅通过 `Tether.` 私网直接进入加密终端，告别 SSH 爆破烦恼；
@@ -69,7 +69,7 @@
 
 我不喜欢套个在线网页外壳充当桌面软件，所以这次优先把 **纯原生客户端** 做了出来：
 
-![Windows 原生桌面端、Android 原生手机端与品牌特性总览](images/ui-platforms.png)
+![Windows 原生桌面端、Android 原生手机端与品牌特性总览](https://raw.githubusercontent.com/Im-Midi/tether/main/docs/images/ui-platforms.png)
 
 - **Windows 原生端（Tauri v2 + Rust）**：提供中文图形安装包（`.exe`）和免安装便携版；
 - **Android 原生端（ARM64 APK）**：针对手机单手触控重排了单列卡片布局和底部操作栏；
@@ -83,6 +83,6 @@
 项目基于 **MIT 协议** 全量开源，源码、架构文档、Docker 自托管配置以及 Windows / Android 预编译安装包都已经整理好放到 GitHub 了：
 
 - **GitHub 开源仓库**：https://github.com/Im-Midi/tether
-- **Windows 安装包 / 便携版 & Android APK 下载**：https://github.com/Im-Midi/tether/releases
+- **Windows 安装包 / 便携版 & Android APK 直接下载（v0.1.0）**：https://github.com/Im-Midi/tether/releases/tag/v0.1.0
 
 目前发布了第一个实机可用版本 `v0.1.0`，如果你也受够了公网 IP、端口映射和限速远控的折腾，欢迎去 GitHub 点个 **Star** 试用，或者在评论区聊聊你最想连的设备场景（比如群晖、飞牛、OpenWrt、macOS 适配等），后面会持续按大家的需求迭代！
